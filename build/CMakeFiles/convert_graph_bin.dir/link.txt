@@ -1,0 +1,1 @@
+/usr/bin/c++ CMakeFiles/convert_graph_bin.dir/apps/convert_graph_bin.cpp.o -o convert_graph_bin  liborim.a 
