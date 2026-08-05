@@ -216,6 +216,18 @@ double PolEstimatorContext::node_weight(PenaltyType penalty_type, NodeId u) cons
     return w[u];
 }
 
+double PolEstimatorContext::max_abs_node_weight(PenaltyType penalty_type) const {
+    const std::vector<double>& weights = select_w_vector(penalty_type);
+    double max_abs = 0.0;
+    for (double weight : weights) {
+        if (!std::isfinite(weight)) {
+            throw std::runtime_error("max_abs_node_weight: non-finite node weight");
+        }
+        max_abs = std::max(max_abs, std::fabs(weight));
+    }
+    return max_abs;
+}
+
 double PolEstimatorContext::pair_weight_times_n(PenaltyType penalty_type, NodeId u, NodeId v) {
     if (u >= n_ || v >= n_) {
         throw std::out_of_range("pair_weight_times_n: node out of range");

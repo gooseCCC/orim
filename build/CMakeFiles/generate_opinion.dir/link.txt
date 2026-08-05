@@ -1,1 +1,0 @@
-/usr/bin/c++ CMakeFiles/generate_opinion.dir/apps/generate_opinion.cpp.o -o generate_opinion  liborim.a 

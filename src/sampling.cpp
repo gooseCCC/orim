@@ -176,6 +176,32 @@ RRSet sample_rr_set(const Graph& graph, CascadeModel cascade_model, std::mt19937
     }
 }
 
+WeightedRRSet sample_weighted_rr_set(
+    const Graph& graph,
+    PenaltyType penalty_type,
+    CascadeModel cascade_model,
+    const PolEstimatorContext& pol_ctx,
+    std::mt19937_64& rng) {
+    if (pol_ctx.num_nodes() != graph.num_nodes()) {
+        throw std::invalid_argument("sample_weighted_rr_set: estimator/graph size mismatch");
+    }
+
+    WeightedRRSet sample{};
+    sample.root = sample_root(graph.num_nodes(), rng);
+    sample.weight = pol_ctx.node_weight(penalty_type, sample.root);
+    switch (cascade_model) {
+        case CascadeModel::Ic:
+            sample.rr = sample_rr_ic_with_world(graph, sample.root, nullptr, rng);
+            break;
+        case CascadeModel::Lt:
+            sample.rr = sample_rr_lt_with_world(graph, sample.root, nullptr, rng);
+            break;
+        default:
+            throw std::runtime_error("Unsupported cascade model in sample_weighted_rr_set");
+    }
+    return sample;
+}
+
 PairRRSet sample_pair_rr_set(
     const Graph& graph,
     PenaltyType penalty_type,
@@ -250,6 +276,28 @@ void augment_pair_rr_pool(
     pool.reserve(target);
     while (pool.size() < target) {
         pool.push_back(sample_pair_rr_set(graph, penalty_type, cascade_model, pol_ctx, rng));
+    }
+}
+
+void augment_weighted_rr_pool(
+    std::vector<WeightedRRSet>& pool,
+    SampleCount target_size,
+    const Graph& graph,
+    PenaltyType penalty_type,
+    CascadeModel cascade_model,
+    const PolEstimatorContext& pol_ctx,
+    std::mt19937_64& rng) {
+    if (target_size > static_cast<SampleCount>(std::numeric_limits<std::size_t>::max())) {
+        throw std::overflow_error("target_size too large for local memory");
+    }
+    const std::size_t target = static_cast<std::size_t>(target_size);
+    if (pool.size() >= target) {
+        return;
+    }
+    pool.reserve(target);
+    while (pool.size() < target) {
+        pool.push_back(sample_weighted_rr_set(
+            graph, penalty_type, cascade_model, pol_ctx, rng));
     }
 }
 

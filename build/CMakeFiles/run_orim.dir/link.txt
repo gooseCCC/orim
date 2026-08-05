@@ -1,1 +1,0 @@
-/usr/bin/c++ CMakeFiles/run_orim.dir/apps/run_orim.cpp.o -o orim  liborim.a 

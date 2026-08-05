@@ -33,4 +33,17 @@ CertificationResult run_certification_phase(
     bool has_prev_violating_action,
     SwapAction prev_violating_action);
 
+CertificationResult run_linear_certification_phase(
+    const Graph& graph,
+    const RILSConfig& cfg,
+    const std::vector<uint8_t>& in_seed,
+    const std::vector<RRSet>& rr_sigma_cert,
+    const std::vector<WeightedRRSet>& weighted_rr_phi_cert,
+    double max_abs_node_weight,
+    RoundId t,
+    RoundId T_max,
+    const std::vector<SwapAction>* priority_actions,
+    bool has_prev_violating_action,
+    SwapAction prev_violating_action);
+
 }  // namespace orim

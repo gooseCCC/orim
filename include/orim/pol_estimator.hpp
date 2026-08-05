@@ -22,6 +22,7 @@ public:
 
     NodeCount num_nodes() const;
     double node_weight(PenaltyType penalty_type, NodeId u) const;
+    double max_abs_node_weight(PenaltyType penalty_type) const;
     double pair_weight_times_n(PenaltyType penalty_type, NodeId u, NodeId v);
     std::vector<double> build_adjusted_innate(const std::vector<uint8_t>& influenced) const;
     double penalty_from_adjusted(PenaltyType penalty_type, const std::vector<double>& adjusted) const;

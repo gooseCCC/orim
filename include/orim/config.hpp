@@ -8,6 +8,10 @@
 namespace orim {
 
 SamplePlan build_sample_plan(NodeCount n, const RILSConfig& cfg, double chi_pol);
+SamplePlan build_linear_sample_plan(
+    NodeCount n,
+    const RILSConfig& cfg,
+    double max_abs_node_weight);
 SampleCount n_sigma_t(const SamplePlan& plan, RoundId t);
 SampleCount n_phi_t(const SamplePlan& plan, RoundId t);
 double delta_t(const RILSConfig& cfg, NodeCount n, RoundId T_max);

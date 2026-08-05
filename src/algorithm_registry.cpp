@@ -22,10 +22,26 @@ AlgorithmType parse_algorithm_type(const std::string& s) {
     if (v == "rils") {
         return AlgorithmType::Rils;
     }
+    if (v == "rils_linear") {
+        return AlgorithmType::RilsLinear;
+    }
     if (v == "baseline") {
         return AlgorithmType::Baseline;
     }
-    throw std::invalid_argument("Invalid --algorithm: " + s + " (expected rils|baseline)");
+    throw std::invalid_argument(
+        "Invalid --algorithm: " + s + " (expected rils|rils_linear|baseline)");
+}
+
+RunMode parse_run_mode(const std::string& s) {
+    const std::string v = to_lower_ascii(s);
+    if (v == "optimize") {
+        return RunMode::Optimize;
+    }
+    if (v == "calibrate_lambda") {
+        return RunMode::CalibrateLambda;
+    }
+    throw std::invalid_argument(
+        "Invalid --mode: " + s + " (expected optimize|calibrate_lambda)");
 }
 
 PenaltyType parse_penalty_type(const std::string& s) {
@@ -76,12 +92,41 @@ LinearSolverBackend parse_linear_solver_backend(const std::string& s) {
         "Invalid --linear_solver_backend: " + s + " (expected jacobi_pcg|rchol_pcg)");
 }
 
+InitSeedMode parse_init_seed_mode(const std::string& s) {
+    const std::string v = to_lower_ascii(s);
+    if (v == "top_outdegree") {
+        return InitSeedMode::TopOutdegree;
+    }
+    if (v == "random") {
+        return InitSeedMode::Random;
+    }
+    if (v == "specified") {
+        return InitSeedMode::Specified;
+    }
+    throw std::invalid_argument(
+        "Invalid --init_seed_mode: " + s +
+        " (expected top_outdegree|random|specified)");
+}
+
 const char* to_string(AlgorithmType v) {
     switch (v) {
         case AlgorithmType::Rils:
             return "rils";
+        case AlgorithmType::RilsLinear:
+            return "rils_linear";
         case AlgorithmType::Baseline:
             return "baseline";
+        default:
+            return "unknown";
+    }
+}
+
+const char* to_string(RunMode v) {
+    switch (v) {
+        case RunMode::Optimize:
+            return "optimize";
+        case RunMode::CalibrateLambda:
+            return "calibrate_lambda";
         default:
             return "unknown";
     }
@@ -128,6 +173,19 @@ const char* to_string(LinearSolverBackend v) {
             return "jacobi_pcg";
         case LinearSolverBackend::RcholPcg:
             return "rchol_pcg";
+        default:
+            return "unknown";
+    }
+}
+
+const char* to_string(InitSeedMode v) {
+    switch (v) {
+        case InitSeedMode::TopOutdegree:
+            return "top_outdegree";
+        case InitSeedMode::Random:
+            return "random";
+        case InitSeedMode::Specified:
+            return "specified";
         default:
             return "unknown";
     }

@@ -22,4 +22,11 @@ SearchResult run_search_phase_best_improving(
     const std::vector<RRSet>& rr_sigma_search,
     const std::vector<PairRRSet>& prr_phi_search);
 
+SearchResult run_search_phase_linear_best_improving(
+    const Graph& graph,
+    const RILSConfig& cfg,
+    const std::vector<NodeId>& start_seed_set,
+    const std::vector<RRSet>& rr_sigma_search,
+    const std::vector<WeightedRRSet>& weighted_rr_phi_search);
+
 }  // namespace orim

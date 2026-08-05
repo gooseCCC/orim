@@ -48,3 +48,13 @@ add_executable(run_orim apps/run_orim.cpp)
 set_target_properties(run_orim PROPERTIES OUTPUT_NAME orim)
 target_link_libraries(run_orim PRIVATE orim)
 target_link_libraries(run_orim PRIVATE Threads::Threads)
+
+# Production builds do not need the test executable. Enable it explicitly with
+# -DBUILD_TESTING=ON when running development checks.
+option(BUILD_TESTING "Build the ORIM test suite" OFF)
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(orim_tests tests/rils_linear_tests.cpp)
+  target_link_libraries(orim_tests PRIVATE orim)
+  add_test(NAME orim_tests COMMAND orim_tests)
+endif()

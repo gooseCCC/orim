@@ -10,13 +10,16 @@
 namespace orim {
 
 struct RILSRoundTrace {
+    bool linear_surrogate = false;
     RoundId round_id = 0;
     SampleCount n_sigma_t = 0;
     SampleCount n_phi_t = 0;
     SampleCount rr_sigma_search_size = 0;
     SampleCount prr_phi_search_size = 0;
+    SampleCount weighted_rr_phi_search_size = 0;
     SampleCount rr_sigma_cert_size = 0;
     SampleCount prr_phi_cert_size = 0;
+    SampleCount weighted_rr_phi_cert_size = 0;
 
     uint64_t search_num_swaps = 0;
     uint64_t cumulative_num_swaps = 0;
@@ -51,6 +54,7 @@ struct RILSRoundTrace {
 };
 
 struct RILSRunTrace {
+    std::vector<NodeId> initial_seed_set;
     std::vector<RILSRoundTrace> rounds;
 };
 
@@ -64,6 +68,16 @@ using RoundTraceCallback = std::function<void(const RILSRoundTrace&)>;
 std::vector<NodeId> run_rils_pol(const RILSConfig& cfg, const Graph& graph);
 std::vector<NodeId> run_rils_pol(const RILSConfig& cfg, const Graph& graph, RILSRunTrace* trace_out);
 std::vector<NodeId> run_rils_pol(
+    const RILSConfig& cfg,
+    const Graph& graph,
+    RILSRunTrace* trace_out,
+    const RoundTraceCallback& on_round_complete);
+std::vector<NodeId> run_rils_linear(const RILSConfig& cfg, const Graph& graph);
+std::vector<NodeId> run_rils_linear(
+    const RILSConfig& cfg,
+    const Graph& graph,
+    RILSRunTrace* trace_out);
+std::vector<NodeId> run_rils_linear(
     const RILSConfig& cfg,
     const Graph& graph,
     RILSRunTrace* trace_out,

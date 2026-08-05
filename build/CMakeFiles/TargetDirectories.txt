@@ -1,6 +1,0 @@
-/mnt/e/IM/ORIM/forGitHub/build/CMakeFiles/orim.dir
-/mnt/e/IM/ORIM/forGitHub/build/CMakeFiles/convert_graph_bin.dir
-/mnt/e/IM/ORIM/forGitHub/build/CMakeFiles/generate_opinion.dir
-/mnt/e/IM/ORIM/forGitHub/build/CMakeFiles/run_orim.dir
-/mnt/e/IM/ORIM/forGitHub/build/CMakeFiles/edit_cache.dir
-/mnt/e/IM/ORIM/forGitHub/build/CMakeFiles/rebuild_cache.dir

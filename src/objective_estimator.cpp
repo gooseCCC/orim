@@ -1,6 +1,7 @@
 #include "orim/objective_estimator.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
@@ -64,6 +65,17 @@ double phi_sample_gain(
     const double omega_before = before_u * pair_rr.w_u + before_uv * pair_rr.n_m_uv;
     const double omega_after = after_u * pair_rr.w_u + after_uv * pair_rr.n_m_uv;
     return static_cast<double>(n) * (omega_after - omega_before);
+}
+
+double phi_linear_sample_gain(
+    const std::vector<uint8_t>& in_seed,
+    NodeId u_out,
+    NodeId v_in,
+    const WeightedRRSet& weighted_rr,
+    NodeCount n) {
+    const HitStatus hs = compute_hit_before_after(in_seed, u_out, v_in, weighted_rr.rr);
+    const int diff = static_cast<int>(hs.after) - static_cast<int>(hs.before);
+    return static_cast<double>(n) * weighted_rr.weight * static_cast<double>(diff);
 }
 
 MeanVariance mean_variance_from_counted_samples(double sum, double sum_sq, std::size_t count) {
@@ -317,6 +329,118 @@ void PairActionIndex::apply_swap(NodeId u_out, NodeId v_in) {
     }
 }
 
+WeightedRRActionIndex::WeightedRRActionIndex(
+    const std::vector<WeightedRRSet>& weighted_rr_pool,
+    NodeCount n,
+    const std::vector<uint8_t>& in_seed)
+    : weighted_rr_pool_(weighted_rr_pool), n_(n) {
+    if (in_seed.size() != static_cast<std::size_t>(n_)) {
+        throw std::invalid_argument("WeightedRRActionIndex: in_seed size mismatch");
+    }
+
+    node_to_rr_.assign(static_cast<std::size_t>(n_), {});
+    hit_count_.assign(weighted_rr_pool_.size(), 0);
+    for (Index rid = 0; rid < weighted_rr_pool_.size(); ++rid) {
+        if (!std::isfinite(weighted_rr_pool_[rid].weight)) {
+            throw std::invalid_argument("WeightedRRActionIndex: non-finite sample weight");
+        }
+        for (NodeId x : weighted_rr_pool_[rid].rr) {
+            if (x >= n_) {
+                throw std::out_of_range("WeightedRRActionIndex: RR node out of range");
+            }
+            node_to_rr_[x].push_back(rid);
+            if (in_seed[x]) {
+                ++hit_count_[rid];
+            }
+        }
+    }
+    mark_.assign(weighted_rr_pool_.size(), 0);
+    touched_.reserve(weighted_rr_pool_.size());
+}
+
+MeanVariance WeightedRRActionIndex::gain_impl(
+    NodeId u_out,
+    NodeId v_in,
+    bool need_variance) const {
+    if (u_out >= n_ || v_in >= n_) {
+        throw std::out_of_range("WeightedRRActionIndex::gain_impl: node out of range");
+    }
+    if (weighted_rr_pool_.empty()) {
+        return MeanVariance{0.0, 0.0};
+    }
+
+    touched_.clear();
+    for (Index rid : node_to_rr_[u_out]) {
+        if (mark_[rid] == 0) {
+            touched_.push_back(rid);
+        }
+        mark_[rid] = static_cast<uint8_t>(mark_[rid] | 0x1U);
+    }
+    for (Index rid : node_to_rr_[v_in]) {
+        if (mark_[rid] == 0) {
+            touched_.push_back(rid);
+        }
+        mark_[rid] = static_cast<uint8_t>(mark_[rid] | 0x2U);
+    }
+
+    long double sum = 0.0L;
+    long double sum_sq = 0.0L;
+    for (Index rid : touched_) {
+        const uint8_t bits = mark_[rid];
+        mark_[rid] = 0;
+
+        int diff = 0;
+        if (bits == 0x1U && hit_count_[rid] == 1U) {
+            diff = -1;
+        } else if (bits == 0x2U && hit_count_[rid] == 0U) {
+            diff = 1;
+        }
+        if (diff == 0) {
+            continue;
+        }
+        const long double y = static_cast<long double>(n_) *
+            static_cast<long double>(weighted_rr_pool_[rid].weight) *
+            static_cast<long double>(diff);
+        sum += y;
+        if (need_variance) {
+            sum_sq += y * y;
+        }
+    }
+
+    const long double N = static_cast<long double>(weighted_rr_pool_.size());
+    const long double mean = sum / N;
+    if (!need_variance || weighted_rr_pool_.size() <= 1) {
+        return MeanVariance{static_cast<double>(mean), 0.0};
+    }
+    const long double raw = (sum_sq - N * mean * mean) / (N - 1.0L);
+    return MeanVariance{
+        static_cast<double>(mean),
+        static_cast<double>(std::max(0.0L, raw))};
+}
+
+double WeightedRRActionIndex::gain_mean(NodeId u_out, NodeId v_in) const {
+    return gain_impl(u_out, v_in, false).mean;
+}
+
+MeanVariance WeightedRRActionIndex::gain_mean_variance(NodeId u_out, NodeId v_in) const {
+    return gain_impl(u_out, v_in, true);
+}
+
+void WeightedRRActionIndex::apply_swap(NodeId u_out, NodeId v_in) {
+    if (u_out >= n_ || v_in >= n_) {
+        throw std::out_of_range("WeightedRRActionIndex::apply_swap: node out of range");
+    }
+    for (Index rid : node_to_rr_[u_out]) {
+        if (hit_count_[rid] == 0U) {
+            throw std::logic_error("WeightedRRActionIndex::apply_swap: invalid hit_count underflow");
+        }
+        --hit_count_[rid];
+    }
+    for (Index rid : node_to_rr_[v_in]) {
+        ++hit_count_[rid];
+    }
+}
+
 double estimate_gain_sigma(
     const std::vector<uint8_t>& in_seed,
     NodeId u_out,
@@ -389,6 +513,41 @@ MeanVariance estimate_gain_phi_mean_variance(
         sum_sq += y * y;
     }
     return mean_variance_from_counted_samples(sum, sum_sq, pair_rr_pool.size());
+}
+
+double estimate_gain_phi_linear(
+    const std::vector<uint8_t>& in_seed,
+    NodeId u_out,
+    NodeId v_in,
+    const std::vector<WeightedRRSet>& weighted_rr_pool,
+    NodeCount n) {
+    if (weighted_rr_pool.empty()) {
+        return 0.0;
+    }
+    double sum = 0.0;
+    for (const WeightedRRSet& sample : weighted_rr_pool) {
+        sum += phi_linear_sample_gain(in_seed, u_out, v_in, sample, n);
+    }
+    return sum / static_cast<double>(weighted_rr_pool.size());
+}
+
+MeanVariance estimate_gain_phi_linear_mean_variance(
+    const std::vector<uint8_t>& in_seed,
+    NodeId u_out,
+    NodeId v_in,
+    const std::vector<WeightedRRSet>& weighted_rr_pool,
+    NodeCount n) {
+    if (weighted_rr_pool.empty()) {
+        return MeanVariance{0.0, 0.0};
+    }
+    double sum = 0.0;
+    double sum_sq = 0.0;
+    for (const WeightedRRSet& sample : weighted_rr_pool) {
+        const double y = phi_linear_sample_gain(in_seed, u_out, v_in, sample, n);
+        sum += y;
+        sum_sq += y * y;
+    }
+    return mean_variance_from_counted_samples(sum, sum_sq, weighted_rr_pool.size());
 }
 
 }  // namespace orim

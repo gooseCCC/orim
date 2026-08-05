@@ -4,6 +4,7 @@ This repository contains the C++17 implementation of ORIM and the baselines used
 
 ## Requirements
 
+- Make
 - CMake 3.16 or later
 - A C++17 compiler
 
@@ -12,9 +13,10 @@ The `rchol/` directory contains a vendored third-party randomized Cholesky solve
 ## Build
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j 8
+make
 ```
+
+This builds the project in release mode with `-O3 -DNDEBUG`.
 
 The build produces three executables:
 
