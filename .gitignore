@@ -1,0 +1,15 @@
+/build/
+/build-*/
+/build_*/
+/results/
+
+CMakeCache.txt
+CMakeFiles/
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.log
+.DS_Store

@@ -50,7 +50,12 @@ void print_usage() {
               << "           [--edge_prob_mode <wc|uniform_p>] [--uniform_p <double>]\n"
               << "           [--linear_solver_backend <jacobi_pcg|rchol_pcg>]\n"
               << "           [--tau <double>] [--opinion_file <path>] [--eval_mc <uint64>]\n"
-              << "           [--lambda_output <path>] [--excel_output_dir <path>] [--seed <uint64>]\n";
+              << "           [--lambda_output <path>] [--excel_output_dir <path>] [--seed <uint64>]\n"
+              << "\n"
+              << "  Baseline tu_neumann_greedy: --baseline_arg num_samples=N sets N fixed pair-RR samples.\n"
+              << "  Its full quadratic weights require LAPACKE/BLAS; final evaluation uses --eval_mc.\n"
+              << "  Baseline rils_search_nocert: max_swaps defaults to 10*k; "
+                 "--baseline_arg max_swaps=0 disables the limit.\n";
 }
 
 std::vector<std::string> collect_args(int argc, char** argv) {
@@ -409,6 +414,8 @@ std::vector<std::string> build_run_csv_header() {
         "final_round_id",
         "final_total_swaps",
         "final_round_swaps",
+        "baseline_max_swaps",
+        "baseline_max_swaps_reached",
         "initial_seed_set",
         "seed_set"};
 }
@@ -936,6 +943,8 @@ int main(int argc, char** argv) {
             std::string final_round_id = "NA";
             std::string final_total_swaps = "NA";
             std::string final_round_swaps = "NA";
+            std::string baseline_max_swaps = "NA";
+            std::string baseline_max_swaps_reached = "NA";
             std::string initial_seed_set = "NA";
             if (run_res.run_trace.has_rils_trace) {
                 initial_seed_set = seed_set_to_csv(
@@ -959,6 +968,15 @@ int main(int argc, char** argv) {
                     final_total_swaps = std::to_string(final_round_trace->cumulative_num_swaps);
                     final_round_swaps = std::to_string(final_round_trace->search_num_swaps);
                 }
+            }
+
+            if (run_res.run_trace.baseline_trace.has_search_trace) {
+                const auto& trace = run_res.run_trace.baseline_trace;
+                initial_seed_set = seed_set_to_csv(trace.initial_seed_set);
+                final_stop_reason = trace.stop_reason;
+                final_total_swaps = std::to_string(trace.num_swaps);
+                baseline_max_swaps = std::to_string(trace.max_swaps);
+                baseline_max_swaps_reached = bool_to_01(trace.max_swaps_reached);
             }
 
             std::vector<std::string> run_row = make_common_prefix_row(
@@ -988,6 +1006,8 @@ int main(int argc, char** argv) {
             run_row.push_back(final_round_id);
             run_row.push_back(final_total_swaps);
             run_row.push_back(final_round_swaps);
+            run_row.push_back(baseline_max_swaps);
+            run_row.push_back(baseline_max_swaps_reached);
             run_row.push_back(initial_seed_set);
             run_row.push_back(seed_set_to_csv(run_res.seeds));
             write_run_kv_rows(run_csv, run_field_labels, run_row, run_res.run_id, cfg.rils.num_runs);

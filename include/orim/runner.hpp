@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "orim/baseline_registry.hpp"
 #include "orim/graph.hpp"
 #include "orim/types.hpp"
 
@@ -61,6 +62,7 @@ struct RILSRunTrace {
 struct ORIMRunTrace {
     bool has_rils_trace = false;
     RILSRunTrace rils_trace;
+    BaselineRunTrace baseline_trace;
 };
 
 using RoundTraceCallback = std::function<void(const RILSRoundTrace&)>;

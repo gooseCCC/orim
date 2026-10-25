@@ -202,11 +202,9 @@ WeightedRRSet sample_weighted_rr_set(
     return sample;
 }
 
-PairRRSet sample_pair_rr_set(
+PairRRSet sample_pair_rr_structure(
     const Graph& graph,
-    PenaltyType penalty_type,
     CascadeModel cascade_model,
-    PolEstimatorContext* pol_ctx,
     std::mt19937_64& rng) {
     const NodeId root_a = sample_root(graph.num_nodes(), rng);
     const NodeId root_b = sample_root(graph.num_nodes(), rng);
@@ -229,9 +227,18 @@ PairRRSet sample_pair_rr_set(
             break;
         }
         default:
-            throw std::runtime_error("Unsupported cascade model in sample_pair_rr_set");
+            throw std::runtime_error("Unsupported cascade model in sample_pair_rr_structure");
     }
+    return sample;
+}
 
+PairRRSet sample_pair_rr_set(
+    const Graph& graph,
+    PenaltyType penalty_type,
+    CascadeModel cascade_model,
+    PolEstimatorContext* pol_ctx,
+    std::mt19937_64& rng) {
+    PairRRSet sample = sample_pair_rr_structure(graph, cascade_model, rng);
     if (pol_ctx != nullptr) {
         sample.w_u = pol_ctx->node_weight(penalty_type, sample.root_u);
         sample.n_m_uv = pol_ctx->pair_weight_times_n(penalty_type, sample.root_u, sample.root_v);

@@ -21,6 +21,8 @@ public:
         LinearSolverBackend linear_solver_backend);
 
     NodeCount num_nodes() const;
+    const std::vector<double>& initial_opinions() const { return s_; }
+    const std::vector<double>& opinion_changes() const { return delta_s_; }
     double node_weight(PenaltyType penalty_type, NodeId u) const;
     double max_abs_node_weight(PenaltyType penalty_type) const;
     double pair_weight_times_n(PenaltyType penalty_type, NodeId u, NodeId v);

@@ -596,6 +596,7 @@ std::vector<NodeId> run_orim(
         trace_out->has_rils_trace = false;
         trace_out->rils_trace.initial_seed_set.clear();
         trace_out->rils_trace.rounds.clear();
+        trace_out->baseline_trace = BaselineRunTrace{};
     }
 
     switch (app_cfg.algorithm) {
@@ -618,7 +619,11 @@ std::vector<NodeId> run_orim(
             return run_rils_linear(app_cfg.rils, graph, nullptr, on_round_complete);
         }
         case AlgorithmType::Baseline:
-            return run_baseline(app_cfg.baseline, app_cfg.rils, graph);
+            return run_baseline(
+                app_cfg.baseline,
+                app_cfg.rils,
+                graph,
+                trace_out != nullptr ? &trace_out->baseline_trace : nullptr);
         default:
             throw std::runtime_error("Unknown algorithm type");
     }

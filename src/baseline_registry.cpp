@@ -25,6 +25,7 @@
 #include "orim/pol_estimator.hpp"
 #include "orim/sampling.hpp"
 #include "orim/seed_init.hpp"
+#include "orim/tu_neumann.hpp"
 
 namespace orim {
 
@@ -41,6 +42,7 @@ enum class BaselineKind {
     SaRho,
     TuStyleUpper,
     TuStyleLower,
+    TuNeumannGreedy,
     SampleEnumRho,
     Random,
     TopOutdegree
@@ -63,6 +65,7 @@ struct BaselineRuntimeConfig {
     SampleCount num_samples = 1000000;
     SampleCount rr_sigma_samples = 0;
     SampleCount pair_rr_samples = 0;
+    uint64_t max_swaps = 0;
     double sa_t0 = 5.0;
     double sa_t_min = 0.01;
     double sa_alpha = 0.95;
@@ -71,6 +74,7 @@ struct BaselineRuntimeConfig {
     NodeCount candidate_size = 20;
     SampleCount max_combinations = 5000000;
     CandidateMode candidate_mode = CandidateMode::Marginal;
+    TuNeumannWeightBackend tu_neumann_weight_backend = TuNeumannWeightBackend::DenseDirect;
 
     double opimc_eps = std::numeric_limits<double>::quiet_NaN();
     double opimc_delta = std::numeric_limits<double>::quiet_NaN();
@@ -91,6 +95,18 @@ std::string to_lower_ascii(std::string s) {
     return s;
 }
 
+TuNeumannWeightBackend parse_tu_neumann_weight_backend_or_throw(const std::string& value) {
+    const std::string v = to_lower_ascii(value);
+    if (v == "dense_direct") {
+        return TuNeumannWeightBackend::DenseDirect;
+    }
+    if (v == "pcg") {
+        return TuNeumannWeightBackend::Pcg;
+    }
+    throw std::invalid_argument(
+        "Invalid baseline_arg weight_backend: " + value + " (expected dense_direct|pcg)");
+}
+
 const char* baseline_kind_name(BaselineKind kind) {
     switch (kind) {
         case BaselineKind::ImOpimc:
@@ -107,6 +123,8 @@ const char* baseline_kind_name(BaselineKind kind) {
             return "tu_style_upper";
         case BaselineKind::TuStyleLower:
             return "tu_style_lower";
+        case BaselineKind::TuNeumannGreedy:
+            return "tu_neumann_greedy";
         case BaselineKind::SampleEnumRho:
             return "sample_enum_rho";
         case BaselineKind::Random:
@@ -147,6 +165,9 @@ BaselineKind parse_baseline_kind_or_throw(const std::string& baseline_name) {
     if (v == "tu_style_lower") {
         return BaselineKind::TuStyleLower;
     }
+    if (v == "tu_neumann_greedy") {
+        return BaselineKind::TuNeumannGreedy;
+    }
     if (v == "sample_enum_rho") {
         return BaselineKind::SampleEnumRho;
     }
@@ -160,10 +181,13 @@ BaselineKind parse_baseline_kind_or_throw(const std::string& baseline_name) {
         "Unsupported --baseline_name: " + baseline_name +
         " (expected one of: im_opimc|greedy_rho|localsearch_rho_nocert|rils_search_nocert|"
         "sa_rho|tu_style_upper|"
-        "tu_style_lower|sample_enum_rho|random|top_outdegree)");
+        "tu_style_lower|tu_neumann_greedy|sample_enum_rho|random|top_outdegree)");
 }
 
 uint64_t parse_u64_or_throw(const std::string& name, const std::string& value) {
+    if (value.empty() || value.find_first_not_of("0123456789") != std::string::npos) {
+        throw std::invalid_argument("Invalid " + name + ": " + value);
+    }
     std::size_t used = 0;
     const unsigned long long parsed = std::stoull(value, &used, 10);
     if (used != value.size()) {
@@ -318,13 +342,13 @@ void validate_baseline_args_for_kind_or_throw(
     if (kind == BaselineKind::RilsSearchNoCert) {
         static const std::unordered_set<std::string> kAllowed = {
             "num_samples", "rr_samples", "greedy_num_samples",
-            "rr_sigma_samples", "pair_rr_samples"};
+            "rr_sigma_samples", "pair_rr_samples", "max_swaps"};
         for (const auto& it : kv) {
             if (kAllowed.find(it.first) == kAllowed.end()) {
                 throw std::invalid_argument(
                     "Unsupported --baseline_arg key for rils_search_nocert: " + it.first +
                     " (allowed: num_samples|rr_samples|greedy_num_samples|"
-                    "rr_sigma_samples|pair_rr_samples)");
+                    "rr_sigma_samples|pair_rr_samples|max_swaps)");
             }
         }
         validate_unique_sample_alias_or_throw(kv);
@@ -341,6 +365,9 @@ void validate_baseline_args_for_kind_or_throw(
             if (n_phi == 0) {
                 throw std::invalid_argument("baseline_arg pair_rr_samples must be > 0");
             }
+        }
+        if (kv.find("max_swaps") != kv.end()) {
+            (void)parse_u64_or_throw("baseline_arg max_swaps", kv.at("max_swaps"));
         }
         return;
     }
@@ -436,6 +463,23 @@ void validate_baseline_args_for_kind_or_throw(
         return;
     }
 
+    if (kind == BaselineKind::TuNeumannGreedy) {
+        static const std::unordered_set<std::string> kAllowed = {
+            "num_samples", "rr_samples", "greedy_num_samples", "weight_backend"};
+        for (const auto& it : kv) {
+            if (kAllowed.find(it.first) == kAllowed.end()) {
+                throw std::invalid_argument(
+                    "Unsupported --baseline_arg key for tu_neumann_greedy: " + it.first +
+                    " (allowed: num_samples|rr_samples|greedy_num_samples|weight_backend)");
+            }
+        }
+        validate_unique_sample_alias_or_throw(kv);
+        if (kv.find("weight_backend") != kv.end()) {
+            (void)parse_tu_neumann_weight_backend_or_throw(kv.at("weight_backend"));
+        }
+        return;
+    }
+
     static const std::unordered_set<std::string> kAllowedSamples = {
         "num_samples", "rr_samples", "greedy_num_samples"};
     for (const auto& it : kv) {
@@ -459,12 +503,21 @@ BaselineRuntimeConfig build_runtime_config_or_throw(
     validate_baseline_args_for_kind_or_throw(out.kind, kv);
 
     if (out.kind == BaselineKind::GreedyRho || out.kind == BaselineKind::LocalSearchRhoNoCert ||
-        out.kind == BaselineKind::TuStyleUpper || out.kind == BaselineKind::TuStyleLower) {
+        out.kind == BaselineKind::TuStyleUpper || out.kind == BaselineKind::TuStyleLower ||
+        out.kind == BaselineKind::TuNeumannGreedy) {
         out.num_samples = parse_sample_alias_or_default(kv, shared_cfg.greedy_num_samples);
+        if (out.kind == BaselineKind::TuNeumannGreedy && kv.find("weight_backend") != kv.end()) {
+            out.tu_neumann_weight_backend =
+                parse_tu_neumann_weight_backend_or_throw(kv.at("weight_backend"));
+        }
         return out;
     }
 
     if (out.kind == BaselineKind::RilsSearchNoCert) {
+        out.max_swaps = 10ULL * static_cast<uint64_t>(shared_cfg.k);
+        if (kv.find("max_swaps") != kv.end()) {
+            out.max_swaps = parse_u64_or_throw("baseline_arg max_swaps", kv.at("max_swaps"));
+        }
         const SampleCount base_samples =
             parse_sample_alias_or_default(kv, shared_cfg.greedy_num_samples);
         out.num_samples = base_samples;
@@ -1962,7 +2015,8 @@ std::vector<NodeId> run_rils_search_nocert_baseline(
     const RILSConfig& shared_cfg,
     const Graph& graph,
     const BaselineRuntimeConfig& runtime,
-    PolEstimatorContext* pol_ctx) {
+    PolEstimatorContext* pol_ctx,
+    BaselineRunTrace* trace_out) {
     const SampleCount rr_sigma_samples =
         runtime.rr_sigma_samples > 0 ? runtime.rr_sigma_samples : runtime.num_samples;
     const SampleCount pair_rr_samples =
@@ -1983,7 +2037,8 @@ std::vector<NodeId> run_rils_search_nocert_baseline(
               << ", k=" << shared_cfg.k
               << ", rr_sigma=" << rr_sigma_samples
               << ", pair_rr=" << (shared_cfg.lam > 0.0 ? std::to_string(pair_rr_samples) : "NA")
-              << ", eps=" << format_double_short(shared_cfg.eps, 4)
+              << ", improve_tol=" << kTieTol
+              << ", max_swaps=" << runtime.max_swaps
               << ", lam=" << format_double_short(shared_cfg.lam, 4)
               << ".\n" << std::flush;
 
@@ -2008,6 +2063,9 @@ std::vector<NodeId> run_rils_search_nocert_baseline(
     }
 
     std::vector<NodeId> seed_set = init_seed_top_outdegree(graph, shared_cfg.k);
+    if (trace_out != nullptr) {
+        trace_out->initial_seed_set = seed_set;
+    }
     std::vector<uint8_t> in_seed = build_seed_indicator_or_throw(n, seed_set);
     SigmaActionIndex sigma_idx(rr_pool, n, in_seed);
     std::optional<PairActionIndex> phi_idx;
@@ -2023,9 +2081,14 @@ std::vector<NodeId> run_rils_search_nocert_baseline(
     double rho_curr = sigma_curr - shared_cfg.lam * phi_curr;
 
     uint64_t swap_count = 0ULL;
+    bool max_swaps_reached = false;
     while (true) {
-        const double tol = shared_cfg.eps;
-        double best_gain = tol;
+        if (runtime.max_swaps > 0 && swap_count >= runtime.max_swaps) {
+            max_swaps_reached = true;
+            break;
+        }
+        // Match RILS search: eps controls certification, not sampled improvements.
+        double best_gain = 0.0;
         bool found = false;
         SwapAction chosen{0, 0};
         double chosen_gain_sigma = 0.0;
@@ -2053,7 +2116,8 @@ std::vector<NodeId> run_rils_search_nocert_baseline(
                     chosen_gain_phi = gain_phi;
                     found = true;
                     tie_count = 1ULL;
-                } else if (found && std::fabs(gain_rho - best_gain) <= kTieTol) {
+                } else if (found && gain_rho > kTieTol &&
+                           std::fabs(gain_rho - best_gain) <= kTieTol) {
                     ++tie_count;
                     tie_pick = std::uniform_int_distribution<uint64_t>(1ULL, tie_count);
                     if (tie_pick(rng) == 1ULL) {
@@ -2102,16 +2166,25 @@ std::vector<NodeId> run_rils_search_nocert_baseline(
                   << ", est_obj=" << format_double_short(rho_curr, 4)
                   << ", elapsed_s=" << format_double_short(elapsed_s, 3)
                   << ".\n" << std::flush;
-        if (swap_count > kLocalSearchMaxSwaps) {
-            throw std::runtime_error("rils_search_nocert exceeded max swap iterations");
-        }
     }
 
+    const std::string stop_reason = max_swaps_reached ? "max_swaps" : "no_improving_swap";
+    if (trace_out != nullptr) {
+        trace_out->num_swaps = swap_count;
+        trace_out->max_swaps_reached = max_swaps_reached;
+        trace_out->stop_reason = stop_reason;
+    }
+    if (max_swaps_reached) {
+        std::cout << "[WARNING][rils_search_nocert] max_swaps reached; returning a truncated "
+                     "search result without claiming local optimality.\n" << std::flush;
+    }
     const auto t_end = std::chrono::steady_clock::now();
     const double total_s = static_cast<double>(
         std::chrono::duration_cast<std::chrono::microseconds>(t_end - t_begin).count()) /
         1e6;
     std::cout << "[BASELINE][rils_search_nocert] done: swaps=" << swap_count
+              << ", max_swaps=" << runtime.max_swaps
+              << ", status=stopped:" << stop_reason
               << ", est_obj=" << format_double_short(rho_curr, 4)
               << ", total_s=" << format_double_short(total_s, 3)
               << ".\n" << std::flush;
@@ -2354,10 +2427,21 @@ void validate_baseline_config(const BaselineConfig& cfg) {
 std::vector<NodeId> run_baseline(
     const BaselineConfig& baseline_cfg,
     const RILSConfig& shared_cfg,
-    const Graph& graph) {
+    const Graph& graph,
+    BaselineRunTrace* trace_out) {
+    if (trace_out != nullptr) {
+        *trace_out = BaselineRunTrace{};
+    }
     validate_baseline_config(baseline_cfg);
     if (shared_cfg.k > graph.num_nodes()) {
         throw std::invalid_argument("k cannot exceed number of nodes");
+    }
+    const BaselineRuntimeConfig runtime =
+        build_runtime_config_or_throw(baseline_cfg, shared_cfg);
+    if (runtime.kind == BaselineKind::RilsSearchNoCert && trace_out != nullptr) {
+        trace_out->has_search_trace = true;
+        trace_out->max_swaps = runtime.max_swaps;
+        trace_out->stop_reason = "no_improving_swap";
     }
     if (shared_cfg.k == 0) {
         return {};
@@ -2365,11 +2449,16 @@ std::vector<NodeId> run_baseline(
     if (shared_cfg.k == graph.num_nodes()) {
         std::vector<NodeId> all_nodes(static_cast<std::size_t>(graph.num_nodes()));
         std::iota(all_nodes.begin(), all_nodes.end(), static_cast<NodeId>(0));
+        if (runtime.kind == BaselineKind::RilsSearchNoCert && trace_out != nullptr) {
+            trace_out->initial_seed_set = all_nodes;
+        }
         return all_nodes;
     }
 
-    const BaselineRuntimeConfig runtime =
-        build_runtime_config_or_throw(baseline_cfg, shared_cfg);
+    if (runtime.kind == BaselineKind::TuNeumannGreedy) {
+        return run_tu_neumann_greedy_baseline(
+            shared_cfg, graph, runtime.num_samples, runtime.tu_neumann_weight_backend);
+    }
     std::optional<PolEstimatorContext> pol_ctx =
         maybe_build_pol_context_for_baseline(runtime.kind, shared_cfg, graph);
     PolEstimatorContext* pol_ctx_ptr = pol_ctx.has_value() ? &(*pol_ctx) : nullptr;
@@ -2399,7 +2488,7 @@ std::vector<NodeId> run_baseline(
                 shared_cfg, graph, runtime.num_samples, pol_ctx_ptr);
         case BaselineKind::RilsSearchNoCert:
             return run_rils_search_nocert_baseline(
-                shared_cfg, graph, runtime, pol_ctx_ptr);
+                shared_cfg, graph, runtime, pol_ctx_ptr, trace_out);
         default:
             throw std::runtime_error("Unknown baseline kind");
     }
